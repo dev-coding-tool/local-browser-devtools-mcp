@@ -30,7 +30,7 @@ if (typeof globalThis.WebSocket !== 'function') {
   process.exit(1);
 }
 
-const SERVER_NAME = 'browser-devtools-mcp-zero';
+const SERVER_NAME = 'local-browser-devtools-mcp';
 const SERVER_VERSION = '0.4.0';
 const MCP_VERSIONS = new Set(['2024-11-05', '2025-03-26', '2025-06-18', '2025-11-25']);
 const CONNECT_TIMEOUT_MS = 45000; // 브라우저 연결 승인에 필요한 시간을 고려합니다.
@@ -41,6 +41,7 @@ const BROWSER_SETTINGS = {
   edge: { profile: 'BROWSER_EDGE_USER_DATA_DIR', executable: 'BROWSER_EDGE_EXECUTABLE', inspectUrl: 'edge://inspect/#remote-debugging' },
 };
 const browserStates = new Map();
+const screenshotCaptures = new Map();
 let activeBrowser = null;
 let shuttingDown = false;
 let localSettings;
@@ -638,14 +639,143 @@ async function newPage({ url = 'about:blank', browser } = {}) {
   return { pageId: targetId, url };
 }
 
-async function takeScreenshot({ pageId, browser, output = 'image' } = {}) {
+async function prepareScreenshotElement(selector, highlightId) {
+  let element;
+  try { element = document.querySelector(selector); }
+  catch { throw new Error('유효한 CSS selector를 입력하세요.'); }
+  if (!element) throw new Error('selector와 일치하는 요소를 찾지 못했습니다.');
+
+  element.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+  await new Promise((resolve) => {
+    const timeout = setTimeout(resolve, 200);
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      clearTimeout(timeout);
+      resolve();
+    }));
+  });
+
+  const { left, top, right, bottom, width, height } = element.getBoundingClientRect();
+  if (!element.checkVisibility({ opacityProperty: true, visibilityProperty: true }) || width <= 0 || height <= 0) {
+    throw new Error('선택한 요소가 화면에 표시되지 않습니다.');
+  }
+
+  if (highlightId) {
+    const visibleLeft = Math.max(0, left);
+    const visibleTop = Math.max(0, top);
+    const visibleWidth = Math.min(innerWidth, right) - visibleLeft;
+    const visibleHeight = Math.min(innerHeight, bottom) - visibleTop;
+    if (visibleWidth <= 0 || visibleHeight <= 0) {
+      throw new Error('스크롤 후에도 선택한 요소가 현재 화면에 들어오지 않았습니다.');
+    }
+    const box = document.createElement('div');
+    box.id = highlightId;
+    box.setAttribute('aria-hidden', 'true');
+    for (const [property, value] of Object.entries({
+      all: 'initial',
+      position: 'fixed',
+      left: visibleLeft + 'px',
+      top: visibleTop + 'px',
+      width: visibleWidth + 'px',
+      height: visibleHeight + 'px',
+      'box-sizing': 'border-box',
+      border: '3px solid #ff0000',
+      'pointer-events': 'none',
+      'z-index': '2147483647',
+    })) {
+      box.style.setProperty(property, value, 'important');
+    }
+    document.documentElement.append(box);
+    setTimeout(() => box.remove(), 25000);
+  }
+
+  return { x: left + scrollX, y: top + scrollY, width, height };
+}
+
+function screenshotClip({ x, y, width, height }) {
+  const left = Math.max(0, Math.floor(x));
+  const top = Math.max(0, Math.floor(y));
+  const clip = {
+    x: left, y: top, width: Math.ceil(x + width) - left, height: Math.ceil(y + height) - top, scale: 1,
+  };
+  if (![clip.width, clip.height].every((size) => Number.isFinite(size) && size > 0)) {
+    throw new Error('캡처할 영역이 비어 있습니다.');
+  }
+  if (clip.width > 32767 || clip.height > 32767 || clip.width * clip.height > 32000000) {
+    throw new Error('캡처할 영역이 너무 큽니다. 현재 화면이나 더 작은 요소를 선택하세요.');
+  }
+  return clip;
+}
+
+async function captureScreenshot(page, { scope, selector, highlight }) {
+  const options = { format: 'png', captureBeyondViewport: scope !== 'viewport' };
+  let executionContextId;
+  const highlightId = highlight ? 'browser-devtools-mcp-screenshot-' + randomUUID() : null;
+  try {
+    if (scope === 'fullPage') {
+      const { cssContentSize } = await page.send('Page.getLayoutMetrics');
+      options.clip = screenshotClip(cssContentSize);
+    } else if (selector !== undefined) {
+      const { frameTree } = await page.send('Page.getFrameTree');
+      ({ executionContextId } = await page.send('Page.createIsolatedWorld', {
+        frameId: frameTree.frame.id, worldName: 'local-browser-devtools-mcp-screenshot',
+      }));
+      const { result, exceptionDetails } = await page.send('Runtime.callFunctionOn', {
+        executionContextId,
+        functionDeclaration: prepareScreenshotElement.toString(),
+        arguments: [{ value: selector }, { value: highlightId }],
+        awaitPromise: true,
+        returnByValue: true,
+      });
+      if (exceptionDetails) {
+        throw new Error(exceptionDetails.exception?.description?.split('\n')[0] || '캡처할 요소를 준비하지 못했습니다.');
+      }
+      if (scope === 'element') options.clip = screenshotClip(result.value);
+    }
+    const { data } = await page.send('Page.captureScreenshot', options);
+    if (!data) throw new Error('스크린샷을 받지 못했습니다.');
+    return data;
+  } finally {
+    if (highlightId && executionContextId !== undefined) {
+      await page.send('Runtime.evaluate', {
+        contextId: executionContextId,
+        expression: 'document.getElementById(' + JSON.stringify(highlightId) + ')?.remove()',
+      }, 2000).catch(() => {});
+    }
+  }
+}
+
+async function takeScreenshot({ pageId, browser, output = 'image', scope = 'viewport', selector, highlight = false } = {}) {
   if (pageId === undefined) throw new Error('pageId가 필요합니다.');
   if (!['image', 'file'].includes(output)) throw new Error('output은 image 또는 file이어야 합니다.');
+  if (!['viewport', 'fullPage', 'element'].includes(scope)) throw new Error('scope는 viewport, fullPage 또는 element여야 합니다.');
+  if (selector !== undefined && (typeof selector !== 'string' || !selector.trim())) {
+    throw new Error('selector는 비어 있지 않은 CSS 선택자여야 합니다.');
+  }
+  if (scope === 'element' && selector === undefined) throw new Error('element 캡처에는 selector가 필요합니다.');
+  if (scope === 'fullPage' && selector !== undefined) throw new Error('fullPage 캡처에서는 selector를 사용할 수 없습니다.');
+  if (typeof highlight !== 'boolean' || (highlight && (scope !== 'viewport' || selector === undefined))) {
+    throw new Error('highlight는 selector를 지정한 viewport 캡처에서 true로 사용할 수 있습니다.');
+  }
+
   return withPageSession(pageId, browser, async (page) => {
-    const { data } = await page.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
-    if (!data || data.length > 8 * 1024 * 1024) throw new Error('스크린샷을 받지 못했거나 반환 크기 제한을 초과했습니다.');
+    // 같은 탭의 캡처가 서로의 스크롤 위치나 테두리에 영향을 주지 않도록 순서를 맞춥니다.
+    const previous = screenshotCaptures.get(page.pageId) ?? Promise.resolve();
+    const capture = previous.catch(() => {}).then(() => captureScreenshot(page, { scope, selector, highlight }));
+    screenshotCaptures.set(page.pageId, capture);
+    let data;
+    try { data = await capture; }
+    finally {
+      if (screenshotCaptures.get(page.pageId) === capture) screenshotCaptures.delete(page.pageId);
+    }
+
     const mimeType = 'image/png';
-    if (output === 'image') return { content: [{ type: 'image', data, mimeType }], isError: false };
+    if (output === 'image') {
+      if (data.length > 8 * 1024 * 1024) throw new Error('스크린샷이 이미지 반환 크기 제한을 초과했습니다. output을 file로 지정하세요.');
+      return { content: [{ type: 'image', data, mimeType }], isError: false };
+    }
+    if (Buffer.byteLength(data, 'base64') > 32 * 1024 * 1024) {
+      throw new Error('스크린샷이 파일 저장 크기 제한(32 MiB)을 초과했습니다.');
+    }
     const configured = setting('BROWSER_SCREENSHOT_DIR');
     const directory = path.resolve(__dirname, configured?.trim() ? configured : 'screenshots');
     const file = path.join(directory, `screenshot-${randomUUID()}.png`);
@@ -943,11 +1073,14 @@ const tools = [
   },
   {
     name: 'take_screenshot',
-    description: '지정한 탭의 현재 화면을 PNG 이미지로 반환하거나, 파일로 저장하고 경로를 반환합니다.',
+    description: '현재 화면, 전체 페이지 또는 CSS 선택자 요소를 PNG로 캡처합니다. 현재 화면에는 선택한 요소의 빨간 테두리를 표시할 수 있습니다.',
     inputSchema: {
       type: 'object', properties: {
         pageId: { type: 'string', minLength: 1, description: '선택한 컨텍스트의 탭 ID' },
         output: { type: 'string', enum: ['image', 'file'], default: 'image', description: 'file은 PNG를 로컬에 저장하고 절대 경로를 반환합니다.' },
+        scope: { type: 'string', enum: ['viewport', 'fullPage', 'element'], default: 'viewport', description: '현재 화면, 문서 전체 또는 selector에 해당하는 요소만 캡처합니다.' },
+        selector: { type: 'string', minLength: 1, description: '대상 요소의 CSS 선택자. element에는 필수이며 viewport에서는 요소가 있는 곳으로 스크롤합니다.' },
+        highlight: { type: 'boolean', default: false, description: 'viewport에서 selector를 지정하면 대상에 빨간 테두리를 표시합니다.' },
       },
       required: ['pageId'],
       additionalProperties: false,

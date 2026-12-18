@@ -70,7 +70,7 @@ async function initialize({ server, lines }) {
   const initialized = await readResponse(lines, 1);
   assert.equal(initialized.result?.protocolVersion, '2025-11-25');
   assert.ok(initialized.result.capabilities?.tools);
-  assert.equal(initialized.result.serverInfo?.name, 'browser-devtools-mcp-zero');
+  assert.equal(initialized.result.serverInfo?.name, 'local-browser-devtools-mcp');
   sendMessage(server, { method: 'notifications/initialized' });
 }
 
@@ -82,7 +82,7 @@ async function finishServer({ server, lines, closed, inputError }) {
 }
 
 test('stdio에서 MCP 초기화, 도구 목록, 오류 처리를 확인한다', { timeout: 8_000 }, async (t) => {
-  const profileDirectory = mkdtempSync(join(tmpdir(), 'browser-devtools-mcp-zero-'));
+  const profileDirectory = mkdtempSync(join(tmpdir(), 'local-browser-devtools-mcp-'));
   t.after(() => rmdirSync(profileDirectory));
   const session = await startServer(t, [serverPath], profileDirectory);
   const { server, lines } = session;
@@ -153,6 +153,22 @@ test('stdio에서 MCP 초기화, 도구 목록, 오류 처리를 확인한다', 
   assert.equal(ambiguousMock.result?.isError, true);
   assert.match(ambiguousMock.result.content[0].text, /url 또는 requestId 중 하나/);
 
+  for (const [id, args, expected] of [
+    [10, { scope: 'all' }, /scope/],
+    [11, { scope: 'element' }, /selector/],
+    [12, { highlight: true }, /highlight/],
+    [13, { scope: 'fullPage', selector: '#item' }, /selector/],
+  ]) {
+    sendMessage(server, {
+      id,
+      method: 'tools/call',
+      params: { name: 'take_screenshot', arguments: { pageId: 'example', ...args } },
+    });
+    const response = await readResponse(lines, id);
+    assert.equal(response.result?.isError, true);
+    assert.match(response.result.content[0].text, expected);
+  }
+
   await finishServer(session);
 });
 
@@ -178,7 +194,7 @@ test('프로필 경로를 설정하지 않으면 디버깅 연결 정보를 읽�
 });
 
 test('한 서버에서 브라우저별 경로를 선택하고 환경변수가 파일보다 우선한다', { timeout: 8_000 }, async (t) => {
-  const fixture = mkdtempSync(join(tmpdir(), 'browser-devtools-mcp-zero-config-'));
+  const fixture = mkdtempSync(join(tmpdir(), 'local-browser-devtools-mcp-config-'));
   const entry = join(fixture, 'browser-devtools-mcp.js');
   const settingsFile = join(fixture, '.env.local');
   t.after(() => {

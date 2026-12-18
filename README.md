@@ -1,4 +1,4 @@
-# browser-devtools-mcp-zero
+# local-browser-devtools-mcp
 
 **외부 npm 패키지 0개.** Google Chrome과 Microsoft Edge에서 동작을 검증한 단일 파일 DevTools MCP 서버입니다.
 
@@ -47,9 +47,9 @@ JSON `mcpServers` 형식을 사용하는 클라이언트의 등록 예시입니�
 ```json
 {
   "mcpServers": {
-    "browser-devtools-mcp-zero": {
+    "local-browser-devtools-mcp": {
       "command": "node",
-      "args": ["C:/path/to/browser-devtools-mcp-zero/browser-devtools-mcp.js"]
+      "args": ["C:/path/to/local-browser-devtools-mcp/browser-devtools-mcp.js"]
     }
   }
 }
@@ -81,9 +81,19 @@ JSON `mcpServers` 형식을 사용하는 클라이언트의 등록 예시입니�
 
 콘솔과 네트워크는 수집을 시작한 탭별로 최근 100개를 메모리에 보관합니다. 조회는 기본 20개, 최대 50개입니다. 두 목록 도구에 `stop: true`를 넣으면 마지막 기록을 받고 수집을 종료합니다. 네트워크 목록에는 URL 쿼리, 헤더, 쿠키, 요청·응답 본문을 포함하지 않습니다.
 
-### 스크린샷을 로컬 파일로 저장하기
+### 스크린샷 캡처 범위와 파일 저장
 
-이미지를 표시하기 어려운 클라이언트에서는 `take_screenshot`에 `output: "file"`을 지정합니다. 서버가 PNG를 저장하고 절대 경로를 텍스트로 반환합니다. 기본 저장 폴더는 실행 파일 옆 `screenshots/`이며, `BROWSER_SCREENSHOT_DIR`에 다른 로컬 폴더를 지정할 수 있습니다. `output`을 생략하면 PNG 이미지가 MCP 응답으로 반환됩니다.
+`take_screenshot`의 `scope`를 생략하면 현재 브라우저 화면(`viewport`)을 캡처합니다. 아래 예시는 모두 PNG를 저장하고 절대 경로를 텍스트로 돌려줍니다.
+
+| 원하는 캡처 | 도구 인자 예시 |
+| --- | --- |
+| 스크롤 영역을 포함한 페이지 전체 | `{"pageId":"…","scope":"fullPage","output":"file"}` |
+| CSS 선택자에 해당하는 요소만 | `{"pageId":"…","scope":"element","selector":"#product-detail","output":"file"}` |
+| 요소로 스크롤한 화면과 빨간 테두리 | `{"pageId":"…","scope":"viewport","selector":"#product-detail","highlight":true,"output":"file"}` |
+
+CSS 선택자는 현재 문서에서 처음 일치하는 요소에 적용됩니다. 선택자를 지정하면 브라우저가 해당 요소로 스크롤합니다. 빨간 테두리는 캡처 직후 페이지에서 제거됩니다. 전체 페이지 캡처는 현재 로드된 문서 영역을 담습니다. 스크롤해야 추가로 로드되는 콘텐츠는 먼저 화면에 불러오세요.
+
+기본 저장 폴더는 실행 파일 옆 `screenshots/`이며, `BROWSER_SCREENSHOT_DIR`로 바꿀 수 있습니다. `output`을 생략하면 PNG 이미지가 MCP 응답으로 반환됩니다. 큰 캡처는 `output: "file"`을 사용하세요. 파일 저장 한도는 32 MiB입니다.
 
 ### 네트워크 목록에서 API 응답 바꾸기
 
