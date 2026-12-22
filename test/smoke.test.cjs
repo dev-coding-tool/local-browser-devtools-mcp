@@ -7,7 +7,7 @@ const { basename, join } = require('node:path');
 const { createInterface } = require('node:readline');
 const test = require('node:test');
 
-const serverPath = join(__dirname, '..', 'browser-devtools-mcp.js');
+const serverPath = join(__dirname, '..', 'local-browser-devtools-mcp.js');
 
 function sendMessage(server, message) {
   server.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`);
@@ -28,7 +28,7 @@ async function readResponse(lines, id) {
 }
 
 async function startServer(t, args, profileDirectory, settings = {}) {
-  assert.ok(existsSync(serverPath), '프로젝트 루트에 browser-devtools-mcp.js가 필요합니다.');
+  assert.ok(existsSync(serverPath), '프로젝트 루트에 local-browser-devtools-mcp.js가 필요합니다.');
 
   const server = spawn(process.execPath, args, {
     env: { ...process.env, BROWSER_USER_DATA_DIR: profileDirectory, BROWSER_CHROME_USER_DATA_DIR: '', BROWSER_EDGE_USER_DATA_DIR: '', ...settings },
@@ -195,7 +195,7 @@ test('프로필 경로를 설정하지 않으면 디버깅 연결 정보를 읽�
 
 test('한 서버에서 브라우저별 경로를 선택하고 환경변수가 파일보다 우선한다', { timeout: 8_000 }, async (t) => {
   const fixture = mkdtempSync(join(tmpdir(), 'local-browser-devtools-mcp-config-'));
-  const entry = join(fixture, 'browser-devtools-mcp.js');
+  const entry = join(fixture, 'local-browser-devtools-mcp.js');
   const settingsFile = join(fixture, '.env.local');
   t.after(() => {
     unlinkSync(entry);

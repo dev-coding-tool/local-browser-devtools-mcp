@@ -709,7 +709,8 @@ function screenshotClip({ x, y, width, height }) {
 async function captureScreenshot(page, { scope, selector, highlight }) {
   const options = { format: 'png', captureBeyondViewport: scope !== 'viewport' };
   let executionContextId;
-  const highlightId = highlight ? 'browser-devtools-mcp-screenshot-' + randomUUID() : null;
+  const screenshotWorld = `${SERVER_NAME}-screenshot`;
+  const highlightId = highlight ? `${screenshotWorld}-${randomUUID()}` : null;
   try {
     if (scope === 'fullPage') {
       const { cssContentSize } = await page.send('Page.getLayoutMetrics');
@@ -717,7 +718,7 @@ async function captureScreenshot(page, { scope, selector, highlight }) {
     } else if (selector !== undefined) {
       const { frameTree } = await page.send('Page.getFrameTree');
       ({ executionContextId } = await page.send('Page.createIsolatedWorld', {
-        frameId: frameTree.frame.id, worldName: 'local-browser-devtools-mcp-screenshot',
+        frameId: frameTree.frame.id, worldName: screenshotWorld,
       }));
       const { result, exceptionDetails } = await page.send('Runtime.callFunctionOn', {
         executionContextId,

@@ -38,20 +38,20 @@ If the MCP server cannot connect, it opens the browser's debugging settings usin
 
 ### Use a custom user data directory
 
-If your browser uses a custom user data directory, set `BROWSER_CHROME_USER_DATA_DIR` or `BROWSER_EDGE_USER_DATA_DIR` in a `.env.local` file next to `browser-devtools-mcp.js` or in the MCP server's environment. Environment variables take precedence over the file. Remove any previously configured test profile path to return to the default directory.
+If your browser uses a custom user data directory, set `BROWSER_CHROME_USER_DATA_DIR` or `BROWSER_EDGE_USER_DATA_DIR` in a `.env.local` file next to `local-browser-devtools-mcp.js` or in the MCP server's environment. Environment variables take precedence over the file. Remove any previously configured test profile path to return to the default directory.
 
 If the server cannot find the browser executable in the standard Windows installation paths, set `BROWSER_CHROME_EXECUTABLE` or `BROWSER_EDGE_EXECUTABLE` to its absolute path. The existing `BROWSER_USER_DATA_DIR` setting can be used to connect to one running browser.
 
 ## Register the MCP server
 
-The example below is for clients that use the JSON `mcpServers` format. Replace the script path with its actual location. The default profiles require no additional path settings. One server entry supports both Chrome and Edge.
+The example below is for clients that use the JSON `mcpServers` format. Replace the script path with its actual location. The default profiles require no additional path settings. One server entry supports both Chrome and Edge. If you already registered this server, update its script path to end in `local-browser-devtools-mcp.js`.
 
 ```json
 {
   "mcpServers": {
     "local-browser-devtools-mcp": {
       "command": "node",
-      "args": ["C:/path/to/local-browser-devtools-mcp/browser-devtools-mcp.js"]
+      "args": ["C:/path/to/local-browser-devtools-mcp/local-browser-devtools-mcp.js"]
     }
   }
 }
@@ -113,7 +113,7 @@ An MCP client with an approved connection can read or modify the connected tabs.
 ## Verification
 
 ```sh
-node --check browser-devtools-mcp.js
+node --check local-browser-devtools-mcp.js
 node --test test/smoke.test.cjs
 ```
 

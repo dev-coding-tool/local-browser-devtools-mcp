@@ -38,20 +38,20 @@ Windows 안정 버전의 기본 폴더는 다음과 같습니다.
 
 ### 다른 데이터 폴더를 쓰는 경우
 
-기존에 기본 위치 외의 폴더를 사용 중이라면 `browser-devtools-mcp.js` 옆의 `.env.local` 또는 MCP 환경변수에 `BROWSER_CHROME_USER_DATA_DIR`이나 `BROWSER_EDGE_USER_DATA_DIR`을 지정할 수 있습니다. 환경변수 값이 파일 값보다 우선합니다. 이전에 테스트 폴더 경로를 등록했다면 해당 값을 제거하면 기본 폴더를 사용합니다.
+기존에 기본 위치 외의 폴더를 사용 중이라면 `local-browser-devtools-mcp.js` 옆의 `.env.local` 또는 MCP 환경변수에 `BROWSER_CHROME_USER_DATA_DIR`이나 `BROWSER_EDGE_USER_DATA_DIR`을 지정할 수 있습니다. 환경변수 값이 파일 값보다 우선합니다. 이전에 테스트 폴더 경로를 등록했다면 해당 값을 제거하면 기본 폴더를 사용합니다.
 
 브라우저 실행 파일을 Windows 기본 설치 경로에서 찾을 수 없으면 `BROWSER_CHROME_EXECUTABLE` 또는 `BROWSER_EDGE_EXECUTABLE`에 실행 파일의 절대 경로를 지정합니다. 기존 `BROWSER_USER_DATA_DIR` 설정은 실행 중인 브라우저 한 개에 연결하는 데 사용할 수 있습니다.
 
 ## MCP 등록
 
-JSON `mcpServers` 형식을 사용하는 클라이언트의 등록 예시입니다. 실행 파일 경로를 실제 경로로 바꿉니다. 기본 프로필을 사용할 때는 사용자 데이터 폴더를 별도로 입력할 필요가 없습니다. MCP 항목 하나로 Chrome과 Edge를 선택할 수 있습니다.
+JSON `mcpServers` 형식을 사용하는 클라이언트의 등록 예시입니다. 실행 파일 경로를 실제 경로로 바꿉니다. 기본 프로필을 사용할 때는 사용자 데이터 폴더를 별도로 입력할 필요가 없습니다. MCP 항목 하나로 Chrome과 Edge를 선택할 수 있습니다. 기존에 이 서버를 등록했다면 실행 파일 경로를 `local-browser-devtools-mcp.js`로 갱신합니다.
 
 ```json
 {
   "mcpServers": {
     "local-browser-devtools-mcp": {
       "command": "node",
-      "args": ["C:/path/to/local-browser-devtools-mcp/browser-devtools-mcp.js"]
+      "args": ["C:/path/to/local-browser-devtools-mcp/local-browser-devtools-mcp.js"]
     }
   }
 }
@@ -113,7 +113,7 @@ CSS 선택자는 현재 문서에서 처음 일치하는 요소에 적용됩니�
 ## 확인 방법
 
 ```sh
-node --check browser-devtools-mcp.js
+node --check local-browser-devtools-mcp.js
 node --test test/smoke.test.cjs
 ```
 
